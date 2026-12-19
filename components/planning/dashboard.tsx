@@ -1,5 +1,6 @@
 'use client'
 
+import { Savings } from './savings'
 import { DashboardHeader } from '@/components/dashboard/header'
 import { names, type Profile } from '@/lib/profiles'
 import { SortableAccounts, SortableAccount } from './sortable'
@@ -218,21 +219,35 @@ export function PlanningDashboard({
   }
   const editor = editing && editing !== 'new' ? editing : null
 
+  const header = (
+    <DashboardHeader
+      profile={person}
+      onSimulate={
+        person === 'all' ? undefined : () => simulator.current?.showModal()
+      }
+      dirty={dirty}
+      onSelect={(value) => {
+        setPerson(value)
+        setPayment('')
+        setSimulationId('')
+      }}
+    />
+  )
+  const household = person === 'all'
+  if (household)
+    return (
+      <div className="min-h-dvh bg-background pb-16">
+        {header}
+        <Savings month={month} setMonth={setMonth} />
+      </div>
+    )
+
   return (
     <div className="min-h-dvh bg-background pb-16">
-      <DashboardHeader
-        profile={person}
-        onSimulate={() => simulator.current?.showModal()}
-        dirty={dirty}
-        onSelect={(value) => {
-          setPerson(value)
-          setPayment('')
-          setSimulationId('')
-        }}
-      />
+      {header}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 pt-6">
         <h1 className="text-xl font-semibold tracking-tight">
-          {person === 'all' ? names.all : 'Contas de ' + names[person]}
+          {'Contas de ' + names[person]}
         </h1>
         <Button
           className="disabled:bg-(--brand) disabled:opacity-100"
@@ -281,12 +296,16 @@ export function PlanningDashboard({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
-              label: unknownCards ? 'Compromissos (parcial)' : 'Compromissos do mês',
+              label: unknownCards
+                ? 'Compromissos (parcial)'
+                : 'Compromissos do mês',
               value: total,
               icon: Wallet,
             },
             {
-              label: unknownCards ? 'Faturas incompletas' : 'Faturas de cartões',
+              label: unknownCards
+                ? 'Faturas incompletas'
+                : 'Faturas de cartões',
               value: unknownCards && !cards ? null : cards,
               icon: CreditCard,
             },
@@ -319,9 +338,7 @@ export function PlanningDashboard({
           <section className="rounded-2xl border bg-white p-5">
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-semibold">
-                  Contas de {person === 'all' ? 'vocês' : names[person]}
-                </h2>
+                <h2 className="font-semibold">Contas de {names[person]}</h2>
               </div>
               <Button variant="outline" onClick={() => openEditor()}>
                 <Plus size={15} /> Nova conta
@@ -376,9 +393,6 @@ export function PlanningDashboard({
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{d.name}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {person === 'all'
-                            ? `${names[d.person as 'douglas' | 'fernanda']} · `
-                            : ''}
                           {kinds[d.kind]}
                           {d.kind === 'installment'
                             ? ` · ${elapsed < 0 ? 'Começa em ' + formatMonthLabel(d.referenceMonth) : remaining ? remaining + (remaining === 1 ? ' parcela restante' : ' parcelas restantes') + ' · até ' + formatMonthLabel(shiftMonth(d.referenceMonth, d.remaining! - 1)) : isPaid ? 'Última parcela paga' : 'Fim previsto das parcelas'}`
@@ -496,7 +510,8 @@ export function PlanningDashboard({
                       </p>
                       {result.nonAmortizing ? (
                         <p className="mt-3 text-sm">
-                          Só juros · Saldo devedor {money(simulationDebt.principalCents!)}
+                          Só juros · Saldo devedor{' '}
+                          {money(simulationDebt.principalCents!)}
                         </p>
                       ) : result.paidOff ? (
                         <>
@@ -582,7 +597,8 @@ export function PlanningDashboard({
         <section className="rounded-2xl border bg-white p-5">
           <h2 className="font-semibold">
             Próximos 12 meses
-            {result?.paidOff && ` · Simulação de ${money(monthlyPayment!)} por mês`}
+            {result?.paidOff &&
+              ` · Simulação de ${money(monthlyPayment!)} por mês`}
           </h2>
           <div className="mt-6 grid grid-cols-3 items-end gap-3 sm:grid-cols-6 lg:grid-cols-12">
             {scenario.map((p) => (
@@ -668,9 +684,7 @@ export function PlanningDashboard({
                 Pessoa
                 <select
                   name="person"
-                  defaultValue={
-                    editor?.person ?? (person === 'all' ? 'fernanda' : person)
-                  }
+                  defaultValue={editor?.person ?? person}
                   className="mt-2 w-full rounded-lg border p-2"
                 >
                   <option value="fernanda">Fernanda</option>
