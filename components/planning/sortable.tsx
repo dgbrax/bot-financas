@@ -80,7 +80,7 @@ export function SortableAccount({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={
         'relative flex items-center gap-2 py-4 sm:gap-4 ' +
-        (isDragging ? 'z-10 rounded-xl bg-emerald-50 shadow-lg' : '')
+        (isDragging ? 'z-10 rounded-xl bg-secondary shadow-lg' : '')
       }
     >
       <div

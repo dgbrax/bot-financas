@@ -85,7 +85,7 @@ export function DashboardHeader({
               }
             }}
           >
-            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg bg-muted px-2 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg bg-secondary px-2 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
               {names[profile]}
               <ChevronDown size={14} />
             </summary>

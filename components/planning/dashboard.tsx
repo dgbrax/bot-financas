@@ -219,7 +219,7 @@ export function PlanningDashboard({
   const editor = editing && editing !== 'new' ? editing : null
 
   return (
-    <div className="min-h-dvh bg-[#f5f7f5] pb-16">
+    <div className="min-h-dvh bg-background pb-16">
       <DashboardHeader
         profile={person}
         onSimulate={() => simulator.current?.showModal()}
@@ -235,6 +235,7 @@ export function PlanningDashboard({
           {person === 'all' ? names.all : 'Contas de ' + names[person]}
         </h1>
         <Button
+          className="disabled:bg-(--brand) disabled:opacity-100"
           onClick={() => persist(plan)}
           disabled={!dirty || pending || !available}
         >
@@ -326,7 +327,7 @@ export function PlanningDashboard({
                 <Plus size={15} /> Nova conta
               </Button>
             </div>
-            <div className="mb-3 rounded-xl bg-muted px-4 py-3 text-sm">
+            <div className="mb-3 rounded-xl bg-muted [&_span:first-child]:text-primary px-4 py-3 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
                 <span>
                   Pago <strong className="text-primary">{money(paid)}</strong>
@@ -335,9 +336,9 @@ export function PlanningDashboard({
                   Falta pagar <strong>{money(total - paid)}</strong>
                 </span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded bg-primary/15">
+              <div className="mt-2 h-1.5 overflow-hidden rounded bg-(--brand)/30">
                 <div
-                  className="h-full rounded bg-primary transition-all"
+                  className="h-full rounded bg-(--progress) transition-all"
                   style={{ width: total ? (paid / total) * 100 + '%' : '0%' }}
                 />
               </div>
@@ -406,7 +407,7 @@ export function PlanningDashboard({
                               isPaid ? 'Desfazer pagamento' : 'Marcar como pago'
                             }
                             onClick={() => togglePaid(d)}
-                            className="flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium text-primary hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white"
+                            className="flex min-h-9 items-center gap-2 rounded-lg border border-primary/30 px-3 text-sm font-medium text-primary hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white"
                           >
                             {isPaid ? (
                               <Check size={15} />
@@ -435,7 +436,7 @@ export function PlanningDashboard({
             onClick={(e) => {
               if (e.target === e.currentTarget) simulator.current?.close()
             }}
-            className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,34rem)] rounded-2xl bg-[#143d2c] text-white shadow-xl backdrop:bg-black/50"
+            className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,34rem)] rounded-2xl bg-(--simulator) text-white shadow-xl backdrop:bg-black/50"
           >
             <div className="p-6">
               <button
@@ -457,7 +458,7 @@ export function PlanningDashboard({
                         setSimulationId(e.target.value)
                         setPayment('')
                       }}
-                      className="mt-2 w-full rounded-lg border border-white/20 bg-[#143d2c] p-2"
+                      className="mt-2 w-full rounded-lg border border-white/20 bg-(--simulator) p-2"
                     >
                       {interestDebts.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -487,7 +488,7 @@ export function PlanningDashboard({
                   )}
                   {result ? (
                     <div className="mt-5 rounded-xl bg-white/10 p-4">
-                      <p className="text-xs text-emerald-100">
+                      <p className="text-xs text-pink-100">
                         Pagamento total por mês
                       </p>
                       <p className="mt-1 text-2xl font-semibold">
@@ -503,7 +504,7 @@ export function PlanningDashboard({
                             Quitação em {result.rows.length}{' '}
                             {result.rows.length === 1 ? 'mês' : 'meses'}
                           </p>
-                          <p className="mt-1 text-sm text-emerald-100">
+                          <p className="mt-1 text-sm text-pink-100">
                             Último pagamento em{' '}
                             {formatMonthLabel(
                               shiftMonth(month, result.rows.length - 1),
@@ -591,7 +592,7 @@ export function PlanningDashboard({
                 </p>
                 <div className="flex h-32 w-full items-end rounded bg-muted">
                   <div
-                    className="w-full rounded bg-primary/80"
+                    className="w-full rounded bg-(--progress)"
                     style={{
                       height: `${Math.max(2, (p.amountCents / Math.max(1, ...scenario.map((x) => x.amountCents))) * 100)}%`,
                     }}
