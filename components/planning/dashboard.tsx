@@ -156,7 +156,6 @@ export function PlanningDashboard({
       else {
         setRevision(response.revision!)
         setDirty(false)
-        setNotice('Planejamento salvo na sua conta.')
       }
     } catch {
       setNotice(
@@ -256,12 +255,6 @@ export function PlanningDashboard({
             alterações nesta tela não serão mantidas após sair.
           </p>
         )}
-        {!revision && (
-          <p className="text-sm text-muted-foreground">
-            Cadastre as primeiras contas para começar. O planejamento é privado
-            e vinculado ao login atual.
-          </p>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <label className="flex items-center gap-3 text-sm">
             Mês de referência
@@ -287,36 +280,25 @@ export function PlanningDashboard({
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
-              label: 'Compromissos do mês',
+              label: unknownCards ? 'Compromissos (parcial)' : 'Compromissos do mês',
               value: total,
               icon: Wallet,
-              text: unknownCards
-                ? 'Parcial · faltam faturas'
-                : 'Contas informadas para este mês',
             },
             {
-              label: 'Faturas de cartões',
+              label: unknownCards ? 'Faturas incompletas' : 'Faturas de cartões',
               value: unknownCards && !cards ? null : cards,
               icon: CreditCard,
-              text: unknownCards
-                ? 'Faltam faturas para este mês'
-                : 'Incluídas no compromisso do mês',
             },
             {
               label: 'Obrigações futuras',
               value: commitment,
               icon: Landmark,
-              text: 'Parcelas e faturas em aberto + principal',
             },
             {
               label:
                 income > 0 ? 'Saldo após compromissos' : 'Renda não informada',
               value: income > 0 ? income - total : null,
               icon: ArrowDownRight,
-              text:
-                income > 0
-                  ? 'Não inclui despesas não cadastradas'
-                  : 'Informe a renda para calcular a sobra',
             },
           ].map((c) => (
             <section key={c.label} className="rounded-2xl border bg-white p-5">
@@ -329,7 +311,6 @@ export function PlanningDashboard({
               >
                 {c.value === null ? '—' : money(c.value)}
               </p>
-              <p className="mt-2 text-xs text-muted-foreground">{c.text}</p>
             </section>
           ))}
         </div>
@@ -340,9 +321,6 @@ export function PlanningDashboard({
                 <h2 className="font-semibold">
                   Contas de {person === 'all' ? 'vocês' : names[person]}
                 </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatMonthLabel(month)} · Segure e arraste para reordenar.
-                </p>
               </div>
               <Button variant="outline" onClick={() => openEditor()}>
                 <Plus size={15} /> Nova conta
@@ -411,7 +389,7 @@ export function PlanningDashboard({
                         {d.kind === 'interest' && (
                           <p className="mt-1 text-xs text-amber-700">
                             Saldo devedor {money(d.principalCents!)} ·{' '}
-                            {d.rateBps! / 100}% a.m. · pagamento só de juros
+                            {d.rateBps! / 100}% a.m. · Só juros
                           </p>
                         )}
                       </div>
@@ -450,15 +428,6 @@ export function PlanningDashboard({
                 })}
               </SortableAccounts>
             </div>
-            <p className="mt-4 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
-              Para incluir outra fatura, selecione o mês e use “Nova conta”.
-              Clique em Pago novamente para desfazer. A marcação vale só para o
-              mês selecionado e não altera o extrato. Nos empréstimos com juros,
-              cobre apenas os juros. As parcelas dos meses anteriores seguem a
-              projeção. Obrigações futuras somam parcelas contratadas, principal
-              dos empréstimos e faturas informadas; não são uma cotação de
-              quitação antecipada.
-            </p>
           </section>
           <dialog
             ref={simulator}
@@ -476,16 +445,7 @@ export function PlanningDashboard({
               >
                 <X size={20} />
               </button>
-              <p className="text-xs font-medium uppercase tracking-widest text-emerald-200">
-                Simulador de quitação
-              </p>
-              <h2 className="mt-3 text-xl font-semibold">
-                Quando termina o empréstimo?
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-emerald-100">
-                Pagar apenas os juros mantém o saldo devedor. Simule um
-                pagamento mensal maior para amortizar o principal.
-              </p>
+              <h2 className="text-xl font-semibold">Simulador de quitação</h2>
               {simulationDebt ? (
                 <>
                   <label className="mt-5 block text-sm">
@@ -516,11 +476,6 @@ export function PlanningDashboard({
                       className="mt-2 border-white/30 bg-white text-foreground"
                     />
                   </label>
-                  <p className="mt-3 text-xs text-emerald-100">
-                    Em branco, o pagamento cobre apenas os juros de{' '}
-                    {money(baseInterest)}. Para reduzir a dívida, inclua os
-                    juros no valor informado.
-                  </p>
                   {payment && (
                     <button
                       type="button"
@@ -540,10 +495,7 @@ export function PlanningDashboard({
                       </p>
                       {result.nonAmortizing ? (
                         <p className="mt-3 text-sm">
-                          Sem amortização, não há previsão de quitação. O
-                          principal continua em{' '}
-                          {money(simulationDebt.principalCents!)} ao pagar
-                          apenas os juros.
+                          Só juros · Saldo devedor {money(simulationDebt.principalCents!)}
                         </p>
                       ) : result.paidOff ? (
                         <>
@@ -558,10 +510,6 @@ export function PlanningDashboard({
                             )}
                           </p>
                           <p className="mt-3 text-sm">
-                            No primeiro mês, {money(result.rows[0].interest)} de
-                            juros e {money(result.rows[0].amortization)} de
-                            amortização. Saldo após pagar:{' '}
-                            {money(result.rows[0].closing)}.<br />
                             Juros totais: {money(result.totalInterest)}
                             <br />
                             Total pago:{' '}
@@ -620,12 +568,6 @@ export function PlanningDashboard({
                       </div>
                     </details>
                   )}
-                  <p className="mt-4 text-xs leading-relaxed text-emerald-100">
-                    Hipótese: juros mensais sobre o saldo antes do pagamento,
-                    sem multas ou novas taxas, com amortização aceita pelo
-                    credor. Simular não registra pagamento nem reduz o saldo
-                    cadastrado.
-                  </p>
                 </>
               ) : (
                 <p className="mt-6 rounded-xl bg-white/10 p-4 text-sm">
@@ -637,15 +579,10 @@ export function PlanningDashboard({
           </dialog>
         </div>
         <section className="rounded-2xl border bg-white p-5">
-          <h2 className="font-semibold">Como os compromissos evoluem</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Próximos 12 meses ·{' '}
-            {result?.paidOff
-              ? 'com o pagamento simulado de ' +
-                money(monthlyPayment!) +
-                ' por mês até a quitação. Os totais no topo continuam com os valores cadastrados.'
-              : 'com os valores cadastrados'}
-          </p>
+          <h2 className="font-semibold">
+            Próximos 12 meses
+            {result?.paidOff && ` · Simulação de ${money(monthlyPayment!)} por mês`}
+          </h2>
           <div className="mt-6 grid grid-cols-3 items-end gap-3 sm:grid-cols-6 lg:grid-cols-12">
             {scenario.map((p) => (
               <div key={p.month} className="flex flex-col items-center gap-2">
@@ -662,22 +599,14 @@ export function PlanningDashboard({
                 </div>
                 <p className="text-[10px] text-muted-foreground">
                   {p.month.slice(5)}/{p.month.slice(2, 4)}
-                  {p.hasUnspecifiedCards ? '*' : ''}
+                  {p.hasUnspecifiedCards && ' · parcial'}
                 </p>
               </div>
             ))}
           </div>
-          <p className="mt-5 text-xs text-muted-foreground">
-            * Faturas não informadas ficam fora da projeção. Um valor menor
-            nesses meses não significa que os cartões estarão quitados. As
-            contas fixas continuam até serem editadas.
-          </p>
         </section>
         <section className="rounded-2xl border bg-white p-5">
           <h2 className="font-semibold">Renda mensal de referência</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Usada para calcular a sobra estimada. Não cria receitas no extrato.
-          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -716,11 +645,6 @@ export function PlanningDashboard({
             </Button>
           </form>
         </section>
-        {dirty && (
-          <p className="text-center text-sm text-muted-foreground">
-            Você tem alterações não salvas. Use “Salvar planejamento” no topo.
-          </p>
-        )}
       </main>
       {editing && (
         <div
