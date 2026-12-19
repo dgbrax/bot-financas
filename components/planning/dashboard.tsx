@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
+import { DashboardHeader } from '@/components/dashboard/header'
+import { names, type Profile } from '@/lib/profiles'
 import { useMemo, useState } from 'react'
 import {
-  ArrowLeft,
   ArrowDownRight,
   CreditCard,
   Landmark,
@@ -27,7 +27,6 @@ import { savePlan } from '@/app/actions/planning'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
-const names = { douglas: 'Douglas', fernanda: 'Fernanda', all: 'Nossas contas' }
 const kinds: Record<DebtKind, string> = {
   interest: 'Empréstimo com juros',
   installment: 'Parcelamento',
@@ -44,10 +43,12 @@ const moneyField = (data: FormData, key: string) => {
 }
 
 export function PlanningDashboard({
+  initialProfile,
   initial,
   initialRevision,
   available,
 }: {
+  initialProfile: Profile
   initial: Plan | null
   initialRevision: number
   available: boolean
@@ -56,14 +57,14 @@ export function PlanningDashboard({
     initial ?? { debts: [], incomes: { douglas: 0, fernanda: 0 } },
   )
   const [revision, setRevision] = useState(initialRevision)
-  const [person, setPerson] = useState<keyof typeof names>('fernanda')
+  const [person, setPerson] = useState<Profile>(initialProfile)
   const [month, setMonth] = useState('2027-01')
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<Debt | 'new' | null>(null)
   const [kind, setKind] = useState<DebtKind>('installment')
-  const [extra, setExtra] = useState('300,00')
+  const [payment, setPayment] = useState('')
   const [simulationId, setSimulationId] = useState('')
   const selected = useMemo(
     () => plan.debts.filter((d) => person === 'all' || d.person === person),
@@ -90,16 +91,25 @@ export function PlanningDashboard({
   )
   const simulationDebt =
     interestDebts.find((d) => d.id === simulationId) ?? interestDebts[0]
-  const extraAmount = parseAmount(extra)
   const baseInterest = simulationDebt ? monthlyAmount(simulationDebt, month) : 0
+  const parsed = payment.trim() ? parseAmount(payment) : baseInterest / 100
+  const monthlyPayment =
+    parsed !== null && parsed <= 1_000_000_000 ? toCents(parsed) : null
   const result =
-    simulationDebt && extraAmount !== null && extraAmount <= 1_000_000_000
+    simulationDebt && monthlyPayment !== null && monthlyPayment >= baseInterest
       ? simulatePayoff(
           simulationDebt.principalCents!,
           simulationDebt.rateBps!,
-          baseInterest + toCents(extraAmount),
+          monthlyPayment,
         )
       : null
+  const scenario = result?.paidOff
+    ? projection.map((p, i) => ({
+        ...p,
+        amountCents:
+          p.amountCents - baseInterest + (result.rows[i]?.payment ?? 0),
+      }))
+    : projection
   const unknownCards = projection[0].hasUnspecifiedCards
 
   function change(next: Plan) {
@@ -177,29 +187,24 @@ export function PlanningDashboard({
 
   return (
     <div className="min-h-dvh bg-[#f5f7f5] pb-16">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5">
-          <div>
-            <Link
-              href="/"
-              className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              <ArrowLeft size={13} /> Extrato e lançamentos
-            </Link>
-            <h1 className="text-xl font-semibold tracking-tight">
-              Nossas contas<span className="ml-2 text-primary">.</span>
-            </h1>
-          </div>
-          <Button onClick={persist} disabled={!dirty || pending || !available}>
-            <Save size={15} />
-            {pending
-              ? 'Salvando…'
-              : dirty
-                ? 'Salvar planejamento'
-                : 'Tudo salvo'}
-          </Button>
-        </div>
-      </header>
+      <DashboardHeader
+        profile={person}
+        dirty={dirty}
+        onSelect={(value) => {
+          setPerson(value)
+          setPayment('')
+          setSimulationId('')
+        }}
+      />
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 pt-6">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {person === 'all' ? names.all : 'Contas de ' + names[person]}
+        </h1>
+        <Button onClick={persist} disabled={!dirty || pending || !available}>
+          <Save size={15} />
+          {pending ? 'Salvando…' : dirty ? 'Salvar planejamento' : 'Tudo salvo'}
+        </Button>
+      </div>
       <main
         inert={pending}
         className="mx-auto flex max-w-6xl flex-col gap-7 px-5 pt-7"
@@ -220,21 +225,6 @@ export function PlanningDashboard({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div
-            className="flex gap-1 rounded-xl border bg-white p-1"
-            aria-label="Contas de quem?"
-          >
-            {(['fernanda', 'douglas', 'all'] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => setPerson(p)}
-                aria-pressed={person === p}
-                className={`rounded-lg px-2.5 py-2 text-sm font-medium sm:px-4 ${person === p ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-muted'}`}
-              >
-                {names[p]}
-              </button>
-            ))}
-          </div>
           <label className="flex items-center gap-3 text-sm">
             Mês de referência
             <Input
@@ -404,7 +394,10 @@ export function PlanningDashboard({
                   <select
                     aria-label="Empréstimo da simulação"
                     value={simulationDebt.id}
-                    onChange={(e) => setSimulationId(e.target.value)}
+                    onChange={(e) => {
+                      setSimulationId(e.target.value)
+                      setPayment('')
+                    }}
                     className="mt-2 w-full rounded-lg border border-white/20 bg-[#143d2c] p-2"
                   >
                     {interestDebts.map((d) => (
@@ -415,30 +408,40 @@ export function PlanningDashboard({
                   </select>
                 </label>
                 <label className="mt-4 block text-sm">
-                  Valor extra além dos juros iniciais (R$)
+                  Quanto quer pagar por mês no total (R$)?
                   <Input
                     inputMode="decimal"
-                    value={extra}
-                    onChange={(e) => setExtra(e.target.value)}
+                    placeholder={rawMoney(baseInterest)}
+                    value={payment}
+                    onChange={(e) => setPayment(e.target.value)}
                     className="mt-2 border-white/30 bg-white text-foreground"
                   />
                 </label>
                 <p className="mt-3 text-xs text-emerald-100">
-                  Juros iniciais: {money(baseInterest)}. O total mensal da
-                  simulação permanece fixo; os juros são recalculados sobre o
-                  saldo a cada mês.
+                  Em branco, o pagamento cobre apenas os juros de{' '}
+                  {money(baseInterest)}. Para reduzir a dívida, inclua os juros
+                  no valor informado.
                 </p>
+                {payment && (
+                  <button
+                    type="button"
+                    onClick={() => setPayment('')}
+                    className="mt-3 text-sm underline underline-offset-4"
+                  >
+                    Voltar a pagar só os juros
+                  </button>
+                )}
                 {result ? (
                   <div className="mt-5 rounded-xl bg-white/10 p-4">
                     <p className="text-xs text-emerald-100">
                       Pagamento total por mês
                     </p>
                     <p className="mt-1 text-2xl font-semibold">
-                      {money(baseInterest + toCents(extraAmount!))}
+                      {money(monthlyPayment!)}
                     </p>
                     {result.nonAmortizing ? (
                       <p className="mt-3 text-sm">
-                        A dívida não será quitada com esse pagamento. O
+                        Sem amortização, não há previsão de quitação. O
                         principal continua em{' '}
                         {money(simulationDebt.principalCents!)} ao pagar apenas
                         os juros.
@@ -446,7 +449,8 @@ export function PlanningDashboard({
                     ) : result.paidOff ? (
                       <>
                         <p className="mt-4 text-lg font-semibold">
-                          Quitação em {result.rows.length} meses
+                          Quitação em {result.rows.length}{' '}
+                          {result.rows.length === 1 ? 'mês' : 'meses'}
                         </p>
                         <p className="mt-1 text-sm text-emerald-100">
                           Último pagamento em{' '}
@@ -455,6 +459,10 @@ export function PlanningDashboard({
                           )}
                         </p>
                         <p className="mt-3 text-sm">
+                          No primeiro mês, {money(result.rows[0].interest)} de
+                          juros e {money(result.rows[0].amortization)} de
+                          amortização. Saldo após pagar:{' '}
+                          {money(result.rows[0].closing)}.<br />
                           Juros totais: {money(result.totalInterest)}
                           <br />
                           Total pago:{' '}
@@ -472,7 +480,11 @@ export function PlanningDashboard({
                   </div>
                 ) : (
                   <p role="alert" className="mt-4 text-sm">
-                    Informe um valor válido para simular.
+                    {monthlyPayment === null
+                      ? 'Informe um valor válido.'
+                      : 'Esse valor não cobre os juros mensais de ' +
+                        money(baseInterest) +
+                        '.'}
                   </p>
                 )}
                 {result?.paidOff && (
@@ -526,11 +538,15 @@ export function PlanningDashboard({
         <section className="rounded-2xl border bg-white p-5">
           <h2 className="font-semibold">Como os compromissos evoluem</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Próximos 12 meses · sem novas dívidas e sem aplicar a simulação de
-            quitação
+            Próximos 12 meses ·{' '}
+            {result?.paidOff
+              ? 'com o pagamento simulado de ' +
+                money(monthlyPayment!) +
+                ' por mês até a quitação. Os totais no topo continuam com os valores cadastrados.'
+              : 'com os valores cadastrados'}
           </p>
           <div className="mt-6 grid grid-cols-3 items-end gap-3 sm:grid-cols-6 lg:grid-cols-12">
-            {projection.map((p) => (
+            {scenario.map((p) => (
               <div key={p.month} className="flex flex-col items-center gap-2">
                 <p className="text-[10px] text-muted-foreground">
                   {money(p.amountCents)}
@@ -539,7 +555,7 @@ export function PlanningDashboard({
                   <div
                     className="w-full rounded bg-primary/80"
                     style={{
-                      height: `${Math.max(2, (p.amountCents / Math.max(1, ...projection.map((x) => x.amountCents))) * 100)}%`,
+                      height: `${Math.max(2, (p.amountCents / Math.max(1, ...scenario.map((x) => x.amountCents))) * 100)}%`,
                     }}
                   />
                 </div>
@@ -552,9 +568,8 @@ export function PlanningDashboard({
           </div>
           <p className="mt-5 text-xs text-muted-foreground">
             * Faturas não informadas ficam fora da projeção. Um valor menor
-            nesses meses não significa que os cartões estarão quitados. Conta
-            fixa continua até ser editada; empréstimo só de juros mantém o
-            principal.
+            nesses meses não significa que os cartões estarão quitados. As
+            contas fixas continuam até serem editadas.
           </p>
         </section>
         <section className="rounded-2xl border bg-white p-5">

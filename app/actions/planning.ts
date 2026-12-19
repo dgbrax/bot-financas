@@ -58,7 +58,7 @@ export async function savePlan(
         error:
           'O planejamento foi atualizado em outra aba. Recarregue a página antes de continuar.',
       }
-    revalidatePath('/planejamento')
+    revalidatePath('/')
     return { revision: result.rows[0].revision }
   } catch {
     return {

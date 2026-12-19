@@ -1,17 +1,5 @@
-import { getUserId } from '@/lib/session'
-import { loadPlan } from '@/app/actions/planning'
-import { PlanningDashboard } from '@/components/planning/dashboard'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Nossas contas · Bot Finanças' }
-
-export default async function PlanningPage() {
-  await getUserId()
-  const data = await loadPlan()
-  return (
-    <PlanningDashboard
-      initial={data.plan}
-      initialRevision={data.revision}
-      available={data.available}
-    />
-  )
+export default function PlanningPage() {
+  redirect('/')
 }

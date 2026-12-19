@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
+import {readProfile} from '@/lib/profiles'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
@@ -19,7 +20,7 @@ export default async function TelegramPage() {
   const accounts = enabled ? await store.accountsForUser(session.user.id) : []
   const link = enabled ? await store.status(session.user.id) : undefined
   return <div className="min-h-dvh">
-    <DashboardHeader name={session.user.name} />
+    <DashboardHeader profile={readProfile((await cookies()).get('bf_profile')?.value)} />
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 pt-6 pb-16 md:px-8">
       <h1 className="text-2xl font-semibold tracking-tight">Telegram</h1>
       <p className="max-w-xl text-sm text-muted-foreground">Vincule sua conta ao @botfinancas_dgbrax_bot para registrar receitas e despesas, consultar saldo e últimas transações em uma conversa privada. O bot não faz pagamentos nem movimentações bancárias. O saldo inclui os registros existentes no dashboard.</p>

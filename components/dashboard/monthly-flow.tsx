@@ -33,7 +33,7 @@ export function MonthlyFlow({
         {data.map((d) => (
           <Link
             key={d.month}
-            href={`/?mes=${d.month}`}
+            href={`/extrato?mes=${d.month}`}
             className="group flex h-full flex-1 flex-col items-center gap-2"
             aria-label={`${shortMonthLabel(d.month)}: entradas ${formatBRL(d.income)}, saídas ${formatBRL(d.expense)}`}
           >

@@ -7,7 +7,7 @@ export function MonthNav({ month }: { month: string }) {
   return (
     <nav aria-label="Selecionar mês" className="flex items-center gap-1">
       <Link
-        href={`/?mes=${shiftMonth(month, -1)}`}
+        href={`/extrato?mes=${shiftMonth(month, -1)}`}
         aria-label="Mês anterior"
         className={buttonVariants({ variant: 'ghost', size: 'icon' })}
       >
@@ -17,7 +17,7 @@ export function MonthNav({ month }: { month: string }) {
         {formatMonthLabel(month)}
       </span>
       <Link
-        href={`/?mes=${shiftMonth(month, 1)}`}
+        href={`/extrato?mes=${shiftMonth(month, 1)}`}
         aria-label="Próximo mês"
         className={buttonVariants({ variant: 'ghost', size: 'icon' })}
       >

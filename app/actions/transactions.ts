@@ -130,7 +130,7 @@ export async function addTransaction(
     occurredAt,
   })
 
-  revalidatePath('/')
+  revalidatePath('/extrato')
   return { ok: true }
 }
 
@@ -139,5 +139,5 @@ export async function deleteTransaction(id: number) {
   await db
     .delete(transactions)
     .where(and(eq(transactions.id, id), eq(transactions.userId, userId)))
-  revalidatePath('/')
+  revalidatePath('/extrato')
 }
