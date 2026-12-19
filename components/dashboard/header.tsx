@@ -10,10 +10,12 @@ import { names, type Profile } from '@/lib/profiles'
 export function DashboardHeader({
   profile,
   onSelect,
+  onSimulate,
   dirty = false,
 }: {
   profile: Profile
   onSelect?: (value: Profile) => void
+  onSimulate?: () => void
   dirty?: boolean
 }) {
   const menu = useRef<HTMLDetailsElement>(null)
@@ -52,10 +54,18 @@ export function DashboardHeader({
   return (
     <header className="border-b bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-5">
-        <div className="max-[390px]:[&_span:last-child]:hidden">
+        <div className="max-[530px]:[&_span:last-child]:hidden">
           <Logo />
         </div>
         <div className="flex items-center gap-2 sm:gap-5">
+          {onSimulate && (
+            <button
+              onClick={onSimulate}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              Simulador<span className="hidden sm:inline"> de quitação</span>
+            </button>
+          )}
           <a
             href={onSelect ? '/extrato' : '/'}
             onClick={(e) => {

@@ -28,6 +28,16 @@ export function validPlan(value: unknown): value is Plan {
       ids.has(d.id)
     )
       return false
+    if (
+      d.paidMonths !== undefined &&
+      (!Array.isArray(d.paidMonths) ||
+        d.paidMonths.length > 1212 ||
+        d.paidMonths.some(
+          (m) => typeof m !== 'string' || !isValidMonthKey(m),
+        ) ||
+        new Set(d.paidMonths).size !== d.paidMonths.length)
+    )
+      return false
     ids.add(d.id)
     return (
       ['douglas', 'fernanda'].includes(d.person) &&

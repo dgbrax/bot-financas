@@ -9,6 +9,7 @@ export type Debt = {
   amountCents: number
   referenceMonth: string
   // Number of installments INCLUDING the reference month's unpaid installment.
+  paidMonths?: string[]
   remaining?: number
   principalCents?: number
   rateBps?: number

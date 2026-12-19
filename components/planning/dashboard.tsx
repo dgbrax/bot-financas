@@ -2,7 +2,9 @@
 
 import { DashboardHeader } from '@/components/dashboard/header'
 import { names, type Profile } from '@/lib/profiles'
-import { useMemo, useState } from 'react'
+import { SortableAccounts, SortableAccount } from './sortable'
+import { Check, X } from 'lucide-react'
+import { useRef, useMemo, useState } from 'react'
 import {
   ArrowDownRight,
   CreditCard,
@@ -64,6 +66,7 @@ export function PlanningDashboard({
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<Debt | 'new' | null>(null)
   const [kind, setKind] = useState<DebtKind>('installment')
+  const simulator = useRef<HTMLDialogElement>(null)
   const [payment, setPayment] = useState('')
   const [simulationId, setSimulationId] = useState('')
   const selected = useMemo(
@@ -71,11 +74,23 @@ export function PlanningDashboard({
     [plan, person],
   )
   const total = selected.reduce((s, d) => s + monthlyAmount(d, month), 0)
+  const visible = selected.filter(
+    (d) => d.kind !== 'card' || d.referenceMonth === month,
+  )
+  const paid = selected
+    .filter((d) => d.paidMonths?.includes(month))
+    .reduce((sum, d) => sum + monthlyAmount(d, month), 0)
   const cards = selected
     .filter((d) => d.kind === 'card')
     .reduce((s, d) => s + monthlyAmount(d, month), 0)
   const commitment = selected.reduce(
-    (s, d) => s + remainingCommitment(d, month),
+    (s, d) =>
+      s +
+      remainingCommitment(d, month) -
+      ((d.kind === 'card' || d.kind === 'installment') &&
+      d.paidMonths?.includes(month)
+        ? monthlyAmount(d, month)
+        : 0),
     0,
   )
   const partial =
@@ -117,11 +132,26 @@ export function PlanningDashboard({
     setDirty(true)
     setNotice('')
   }
-  async function persist() {
+  function quickChange(debts: Debt[]) {
+    const next = { ...plan, debts }
+    change(next)
+    if (!dirty && available) void persist(next)
+    else setNotice('Use Salvar planejamento para confirmar as alterações.')
+  }
+  function togglePaid(item: Debt) {
+    const months = item.paidMonths ?? []
+    const paidMonths = months.includes(month)
+      ? months.filter((m) => m !== month)
+      : [...months, month]
+    quickChange(
+      plan.debts.map((d) => (d.id === item.id ? { ...d, paidMonths } : d)),
+    )
+  }
+  async function persist(next: Plan) {
     setPending(true)
     setNotice('')
     try {
-      const response = await savePlan(plan, revision)
+      const response = await savePlan(next, revision)
       if (response.error) setNotice(response.error)
       else {
         setRevision(response.revision!)
@@ -176,7 +206,11 @@ export function PlanningDashboard({
       }
       change({
         ...plan,
-        debts: [...plan.debts.filter((d) => d.id !== debt.id), debt],
+        debts: editor
+          ? plan.debts.map((d) =>
+              d.id === debt.id ? { ...debt, paidMonths: d.paidMonths } : d,
+            )
+          : [...plan.debts, debt],
       })
       setEditing(null)
     } catch (error) {
@@ -189,6 +223,7 @@ export function PlanningDashboard({
     <div className="min-h-dvh bg-[#f5f7f5] pb-16">
       <DashboardHeader
         profile={person}
+        onSimulate={() => simulator.current?.showModal()}
         dirty={dirty}
         onSelect={(value) => {
           setPerson(value)
@@ -200,7 +235,10 @@ export function PlanningDashboard({
         <h1 className="text-xl font-semibold tracking-tight">
           {person === 'all' ? names.all : 'Contas de ' + names[person]}
         </h1>
-        <Button onClick={persist} disabled={!dirty || pending || !available}>
+        <Button
+          onClick={() => persist(plan)}
+          disabled={!dirty || pending || !available}
+        >
           <Save size={15} />
           {pending ? 'Salvando…' : dirty ? 'Salvar planejamento' : 'Tudo salvo'}
         </Button>
@@ -268,7 +306,7 @@ export function PlanningDashboard({
               label: 'Obrigações futuras',
               value: commitment,
               icon: Landmark,
-              text: 'Parcelas + principal + faturas do mês',
+              text: 'Parcelas e faturas em aberto + principal',
             },
             {
               label:
@@ -295,7 +333,7 @@ export function PlanningDashboard({
             </section>
           ))}
         </div>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
           <section className="rounded-2xl border bg-white p-5">
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
@@ -303,33 +341,59 @@ export function PlanningDashboard({
                   Contas de {person === 'all' ? 'vocês' : names[person]}
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatMonthLabel(month)} · projeção, não confirmação de
-                  pagamento
+                  {formatMonthLabel(month)} · Segure e arraste para reordenar.
                 </p>
               </div>
               <Button variant="outline" onClick={() => openEditor()}>
                 <Plus size={15} /> Nova conta
               </Button>
             </div>
+            <div className="mb-3 rounded-xl bg-muted px-4 py-3 text-sm">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span>
+                  Pago <strong className="text-primary">{money(paid)}</strong>
+                </span>
+                <span>
+                  Falta pagar <strong>{money(total - paid)}</strong>
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded bg-primary/15">
+                <div
+                  className="h-full rounded bg-primary transition-all"
+                  style={{ width: total ? (paid / total) * 100 + '%' : '0%' }}
+                />
+              </div>
+            </div>
             <div className="divide-y">
-              {selected.length === 0 && (
-                <p className="py-10 text-center text-sm text-muted-foreground">
-                  Nenhuma conta cadastrada nesta visão.
-                </p>
-              )}
-              {selected
-                .filter((d) => d.kind !== 'card' || d.referenceMonth === month)
-                .map((d) => {
+              <SortableAccounts
+                items={visible}
+                onOrder={(ordered) => {
+                  const ids = new Set(visible.map((d) => d.id))
+                  let index = 0
+                  quickChange(
+                    plan.debts.map((d) =>
+                      ids.has(d.id) ? ordered[index++] : d,
+                    ),
+                  )
+                }}
+              >
+                {visible.length === 0 && (
+                  <p className="py-10 text-center text-sm text-muted-foreground">
+                    Nenhuma conta cadastrada nesta visão.
+                  </p>
+                )}
+                {visible.map((d) => {
+                  const isPaid = d.paidMonths?.includes(month) ?? false
+                  const due = monthlyAmount(d, month)
                   const elapsed = monthDistance(d.referenceMonth, month)
                   const remaining = Math.max(
                     0,
-                    (d.remaining ?? 0) - Math.max(0, elapsed),
+                    (d.remaining ?? 0) -
+                      Math.max(0, elapsed) -
+                      (isPaid && due > 0 ? 1 : 0),
                   )
                   return (
-                    <div
-                      key={d.id}
-                      className="flex items-center justify-between gap-3 py-4"
-                    >
+                    <SortableAccount key={d.id} item={d}>
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{d.name}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -338,7 +402,7 @@ export function PlanningDashboard({
                             : ''}
                           {kinds[d.kind]}
                           {d.kind === 'installment'
-                            ? ` · ${elapsed < 0 ? 'Começa em ' + formatMonthLabel(d.referenceMonth) : remaining ? remaining + (remaining === 1 ? ' parcela restante' : ' parcelas restantes') + ' · até ' + formatMonthLabel(shiftMonth(d.referenceMonth, d.remaining! - 1)) : 'Fim previsto das parcelas'}`
+                            ? ` · ${elapsed < 0 ? 'Começa em ' + formatMonthLabel(d.referenceMonth) : remaining ? remaining + (remaining === 1 ? ' parcela restante' : ' parcelas restantes') + ' · até ' + formatMonthLabel(shiftMonth(d.referenceMonth, d.remaining! - 1)) : isPaid ? 'Última parcela paga' : 'Fim previsto das parcelas'}`
                             : ''}
                           {d.kind === 'card'
                             ? ` · ${formatMonthLabel(d.referenceMonth)}`
@@ -351,12 +415,29 @@ export function PlanningDashboard({
                           </p>
                         )}
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="flex shrink-0 flex-col items-end gap-2 text-right sm:flex-row sm:items-center sm:gap-6">
                         <p className="text-sm font-semibold tabular-nums">
                           {d.kind === 'card' && elapsed > 0
                             ? 'Não informado'
                             : money(monthlyAmount(d, month))}
                         </p>
+                        {due > 0 && (
+                          <button
+                            aria-pressed={isPaid}
+                            title={
+                              isPaid ? 'Desfazer pagamento' : 'Marcar como pago'
+                            }
+                            onClick={() => togglePaid(d)}
+                            className="flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium text-primary hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white"
+                          >
+                            {isPaid ? (
+                              <Check size={15} />
+                            ) : (
+                              <span className="size-3.5 rounded-full border border-current" />
+                            )}{' '}
+                            Pago
+                          </button>
+                        )}
                         <button
                           className="mt-1 text-xs text-primary underline underline-offset-2"
                           onClick={() => openEditor(d)}
@@ -364,176 +445,196 @@ export function PlanningDashboard({
                           Editar
                         </button>
                       </div>
-                    </div>
+                    </SortableAccount>
                   )
                 })}
+              </SortableAccounts>
             </div>
             <p className="mt-4 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
               Para incluir outra fatura, selecione o mês e use “Nova conta”.
-              Parcelas diminuem na projeção com o passar dos meses. Isso não
-              registra pagamentos nem altera o extrato. Obrigações futuras somam
-              parcelas contratadas, principal dos empréstimos e faturas
-              informadas; não são uma cotação de quitação antecipada.
+              Clique em Pago novamente para desfazer. A marcação vale só para o
+              mês selecionado e não altera o extrato. Nos empréstimos com juros,
+              cobre apenas os juros. As parcelas dos meses anteriores seguem a
+              projeção. Obrigações futuras somam parcelas contratadas, principal
+              dos empréstimos e faturas informadas; não são uma cotação de
+              quitação antecipada.
             </p>
           </section>
-          <section className="rounded-2xl border bg-[#143d2c] p-6 text-white">
-            <p className="text-xs font-medium uppercase tracking-widest text-emerald-200">
-              Simulador de quitação
-            </p>
-            <h2 className="mt-3 text-xl font-semibold">
-              Quando termina o empréstimo?
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-emerald-100">
-              Pagar apenas os juros mantém o saldo devedor. Simule um pagamento
-              mensal maior para amortizar o principal.
-            </p>
-            {simulationDebt ? (
-              <>
-                <label className="mt-5 block text-sm">
-                  Empréstimo
-                  <select
-                    aria-label="Empréstimo da simulação"
-                    value={simulationDebt.id}
-                    onChange={(e) => {
-                      setSimulationId(e.target.value)
-                      setPayment('')
-                    }}
-                    className="mt-2 w-full rounded-lg border border-white/20 bg-[#143d2c] p-2"
-                  >
-                    {interestDebts.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="mt-4 block text-sm">
-                  Quanto quer pagar por mês no total (R$)?
-                  <Input
-                    inputMode="decimal"
-                    placeholder={rawMoney(baseInterest)}
-                    value={payment}
-                    onChange={(e) => setPayment(e.target.value)}
-                    className="mt-2 border-white/30 bg-white text-foreground"
-                  />
-                </label>
-                <p className="mt-3 text-xs text-emerald-100">
-                  Em branco, o pagamento cobre apenas os juros de{' '}
-                  {money(baseInterest)}. Para reduzir a dívida, inclua os juros
-                  no valor informado.
-                </p>
-                {payment && (
-                  <button
-                    type="button"
-                    onClick={() => setPayment('')}
-                    className="mt-3 text-sm underline underline-offset-4"
-                  >
-                    Voltar a pagar só os juros
-                  </button>
-                )}
-                {result ? (
-                  <div className="mt-5 rounded-xl bg-white/10 p-4">
-                    <p className="text-xs text-emerald-100">
-                      Pagamento total por mês
-                    </p>
-                    <p className="mt-1 text-2xl font-semibold">
-                      {money(monthlyPayment!)}
-                    </p>
-                    {result.nonAmortizing ? (
-                      <p className="mt-3 text-sm">
-                        Sem amortização, não há previsão de quitação. O
-                        principal continua em{' '}
-                        {money(simulationDebt.principalCents!)} ao pagar apenas
-                        os juros.
-                      </p>
-                    ) : result.paidOff ? (
-                      <>
-                        <p className="mt-4 text-lg font-semibold">
-                          Quitação em {result.rows.length}{' '}
-                          {result.rows.length === 1 ? 'mês' : 'meses'}
-                        </p>
-                        <p className="mt-1 text-sm text-emerald-100">
-                          Último pagamento em{' '}
-                          {formatMonthLabel(
-                            shiftMonth(month, result.rows.length - 1),
-                          )}
-                        </p>
-                        <p className="mt-3 text-sm">
-                          No primeiro mês, {money(result.rows[0].interest)} de
-                          juros e {money(result.rows[0].amortization)} de
-                          amortização. Saldo após pagar:{' '}
-                          {money(result.rows[0].closing)}.<br />
-                          Juros totais: {money(result.totalInterest)}
-                          <br />
-                          Total pago:{' '}
-                          {money(
-                            simulationDebt.principalCents! +
-                              result.totalInterest,
-                          )}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="mt-3 text-sm">
-                        Não quitado no horizonte de 600 meses.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p role="alert" className="mt-4 text-sm">
-                    {monthlyPayment === null
-                      ? 'Informe um valor válido.'
-                      : 'Esse valor não cobre os juros mensais de ' +
-                        money(baseInterest) +
-                        '.'}
-                  </p>
-                )}
-                {result?.paidOff && (
-                  <details className="mt-4 text-sm">
-                    <summary className="cursor-pointer">
-                      Ver juros e saldo mês a mês
-                    </summary>
-                    <div className="max-h-72 overflow-auto">
-                      <table className="mt-3 w-full text-right text-xs tabular-nums">
-                        <thead>
-                          <tr>
-                            <th>Mês</th>
-                            <th>Juros</th>
-                            <th>Pago</th>
-                            <th>Saldo</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {result.rows.map((r) => (
-                            <tr key={r.month}>
-                              <td className="py-2">
-                                {shiftMonth(month, r.month - 1)
-                                  .split('-')
-                                  .reverse()
-                                  .join('/')}
-                              </td>
-                              <td>{money(r.interest)}</td>
-                              <td>{money(r.payment)}</td>
-                              <td>{money(r.closing)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </details>
-                )}
-                <p className="mt-4 text-xs leading-relaxed text-emerald-100">
-                  Hipótese: juros mensais sobre o saldo antes do pagamento, sem
-                  multas ou novas taxas, com amortização aceita pelo credor.
-                  Simular não registra pagamento nem reduz o saldo cadastrado.
-                </p>
-              </>
-            ) : (
-              <p className="mt-6 rounded-xl bg-white/10 p-4 text-sm">
-                Cadastre um empréstimo com saldo devedor e taxa mensal para
-                simular.
+          <dialog
+            ref={simulator}
+            aria-label="Simulador de quitação"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) simulator.current?.close()
+            }}
+            className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,34rem)] rounded-2xl bg-[#143d2c] text-white shadow-xl backdrop:bg-black/50"
+          >
+            <div className="p-6">
+              <button
+                className="float-right rounded-lg p-2 hover:bg-white/15"
+                aria-label="Fechar simulador"
+                onClick={() => simulator.current?.close()}
+              >
+                <X size={20} />
+              </button>
+              <p className="text-xs font-medium uppercase tracking-widest text-emerald-200">
+                Simulador de quitação
               </p>
-            )}
-          </section>
+              <h2 className="mt-3 text-xl font-semibold">
+                Quando termina o empréstimo?
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-emerald-100">
+                Pagar apenas os juros mantém o saldo devedor. Simule um
+                pagamento mensal maior para amortizar o principal.
+              </p>
+              {simulationDebt ? (
+                <>
+                  <label className="mt-5 block text-sm">
+                    Empréstimo
+                    <select
+                      aria-label="Empréstimo da simulação"
+                      value={simulationDebt.id}
+                      onChange={(e) => {
+                        setSimulationId(e.target.value)
+                        setPayment('')
+                      }}
+                      className="mt-2 w-full rounded-lg border border-white/20 bg-[#143d2c] p-2"
+                    >
+                      {interestDebts.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="mt-4 block text-sm">
+                    Quanto quer pagar por mês no total (R$)?
+                    <Input
+                      inputMode="decimal"
+                      placeholder={rawMoney(baseInterest)}
+                      value={payment}
+                      onChange={(e) => setPayment(e.target.value)}
+                      className="mt-2 border-white/30 bg-white text-foreground"
+                    />
+                  </label>
+                  <p className="mt-3 text-xs text-emerald-100">
+                    Em branco, o pagamento cobre apenas os juros de{' '}
+                    {money(baseInterest)}. Para reduzir a dívida, inclua os
+                    juros no valor informado.
+                  </p>
+                  {payment && (
+                    <button
+                      type="button"
+                      onClick={() => setPayment('')}
+                      className="mt-3 text-sm underline underline-offset-4"
+                    >
+                      Voltar a pagar só os juros
+                    </button>
+                  )}
+                  {result ? (
+                    <div className="mt-5 rounded-xl bg-white/10 p-4">
+                      <p className="text-xs text-emerald-100">
+                        Pagamento total por mês
+                      </p>
+                      <p className="mt-1 text-2xl font-semibold">
+                        {money(monthlyPayment!)}
+                      </p>
+                      {result.nonAmortizing ? (
+                        <p className="mt-3 text-sm">
+                          Sem amortização, não há previsão de quitação. O
+                          principal continua em{' '}
+                          {money(simulationDebt.principalCents!)} ao pagar
+                          apenas os juros.
+                        </p>
+                      ) : result.paidOff ? (
+                        <>
+                          <p className="mt-4 text-lg font-semibold">
+                            Quitação em {result.rows.length}{' '}
+                            {result.rows.length === 1 ? 'mês' : 'meses'}
+                          </p>
+                          <p className="mt-1 text-sm text-emerald-100">
+                            Último pagamento em{' '}
+                            {formatMonthLabel(
+                              shiftMonth(month, result.rows.length - 1),
+                            )}
+                          </p>
+                          <p className="mt-3 text-sm">
+                            No primeiro mês, {money(result.rows[0].interest)} de
+                            juros e {money(result.rows[0].amortization)} de
+                            amortização. Saldo após pagar:{' '}
+                            {money(result.rows[0].closing)}.<br />
+                            Juros totais: {money(result.totalInterest)}
+                            <br />
+                            Total pago:{' '}
+                            {money(
+                              simulationDebt.principalCents! +
+                                result.totalInterest,
+                            )}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="mt-3 text-sm">
+                          Não quitado no horizonte de 600 meses.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p role="alert" className="mt-4 text-sm">
+                      {monthlyPayment === null
+                        ? 'Informe um valor válido.'
+                        : 'Esse valor não cobre os juros mensais de ' +
+                          money(baseInterest) +
+                          '.'}
+                    </p>
+                  )}
+                  {result?.paidOff && (
+                    <details className="mt-4 text-sm">
+                      <summary className="cursor-pointer">
+                        Ver juros e saldo mês a mês
+                      </summary>
+                      <div className="max-h-72 overflow-auto">
+                        <table className="mt-3 w-full text-right text-xs tabular-nums">
+                          <thead>
+                            <tr>
+                              <th>Mês</th>
+                              <th>Juros</th>
+                              <th>Pago</th>
+                              <th>Saldo</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {result.rows.map((r) => (
+                              <tr key={r.month}>
+                                <td className="py-2">
+                                  {shiftMonth(month, r.month - 1)
+                                    .split('-')
+                                    .reverse()
+                                    .join('/')}
+                                </td>
+                                <td>{money(r.interest)}</td>
+                                <td>{money(r.payment)}</td>
+                                <td>{money(r.closing)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  )}
+                  <p className="mt-4 text-xs leading-relaxed text-emerald-100">
+                    Hipótese: juros mensais sobre o saldo antes do pagamento,
+                    sem multas ou novas taxas, com amortização aceita pelo
+                    credor. Simular não registra pagamento nem reduz o saldo
+                    cadastrado.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-6 rounded-xl bg-white/10 p-4 text-sm">
+                  Cadastre um empréstimo com saldo devedor e taxa mensal para
+                  simular.
+                </p>
+              )}
+            </div>
+          </dialog>
         </div>
         <section className="rounded-2xl border bg-white p-5">
           <h2 className="font-semibold">Como os compromissos evoluem</h2>
